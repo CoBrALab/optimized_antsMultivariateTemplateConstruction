@@ -224,6 +224,21 @@ if [[ ${_arg_debug} == "off" ]]; then
   unset _arg_debug
 fi
 
+# Like --debug, --dry-run is passed on to modelbuild.sh. helpers.sh has
+# already read it to set the log level.
+if [[ ${_arg_dry_run} == "off" ]]; then
+  unset _arg_dry_run
+fi
+
+# Run a command, or only print it in dry-run mode
+run_or_print() {
+  if [[ -n ${_arg_dry_run:-} ]]; then
+    debug "$*"
+  else
+    "$@"
+  fi
+}
+
 # Preflight check for required programs
 preflight_check
 
@@ -274,8 +289,8 @@ while read -r subject_scans; do
 
   info "Processing Subject ${i}"
   if [[ ${#scans[@]} -gt 1 ]]; then
-    debug "${__dir}/modelbuild.sh ${_arg_debug:+--debug} --jobname-prefix "twolevel_${__datetime}_subject_${i}_" ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} --output-dir ${_arg_output_dir}/firstlevel/subject_${i} ${firstlevel_masks} ${_arg_output_dir}/firstlevel/subject_${i}/input_files.txt"
-    ${__dir}/modelbuild.sh ${_arg_debug:+--debug} \
+    debug "${__dir}/modelbuild.sh ${_arg_debug:+--debug} ${_arg_dry_run:+--dry-run} --jobname-prefix "twolevel_${__datetime}_subject_${i}_" ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} --output-dir ${_arg_output_dir}/firstlevel/subject_${i} ${firstlevel_masks} ${_arg_output_dir}/firstlevel/subject_${i}/input_files.txt"
+    ${__dir}/modelbuild.sh ${_arg_debug:+--debug} ${_arg_dry_run:+--dry-run} \
       --jobname-prefix "twolevel_${__datetime}_subject_${i}_" \
       ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} \
       --output-dir ${_arg_output_dir}/firstlevel/subject_${i} \
@@ -291,14 +306,14 @@ while read -r subject_scans; do
     if [[ -n ${firstlevel_masks} ]]; then
       ln -sfr $(realpath ${masks[0]}) ${_arg_output_dir}/firstlevel/subject_${i}/final/average/mask_shapeupdate.nii.gz
     fi
-    ImageMath 3 ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_0GenericAffine.mat MakeAffineTransform 1
-    CreateImage 3 ${scans[0]} ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz 0
-    CreateDisplacementField 3 0 \
+    run_or_print ImageMath 3 ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_0GenericAffine.mat MakeAffineTransform 1
+    run_or_print CreateImage 3 ${scans[0]} ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz 0
+    run_or_print CreateDisplacementField 3 0 \
       ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz \
       ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz \
       ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz \
       ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1InverseWarp.nii.gz
-    cp -f ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1InverseWarp.nii.gz \
+    run_or_print cp -f ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1InverseWarp.nii.gz \
       ${_arg_output_dir}/firstlevel/subject_${i}/final/transforms/$(basename ${scans[0]} | extension_strip)_1Warp.nii.gz
   fi
   ((++i))
@@ -311,8 +326,8 @@ else
 fi
 
 info "Processing second-level model build"
-debug "${__dir}/modelbuild.sh ${_arg_debug:+--debug} --skip-file-checks --job-predepend "twolevel_${__datetime}_" ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} --output-dir ${_arg_output_dir}/secondlevel ${secondlevel_masks} ${_arg_output_dir}/secondlevel/input_files.txt"
-${__dir}/modelbuild.sh ${_arg_debug:+--debug} \
+debug "${__dir}/modelbuild.sh ${_arg_debug:+--debug} ${_arg_dry_run:+--dry-run} --skip-file-checks --job-predepend "twolevel_${__datetime}_" ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} --output-dir ${_arg_output_dir}/secondlevel ${secondlevel_masks} ${_arg_output_dir}/secondlevel/input_files.txt"
+${__dir}/modelbuild.sh ${_arg_debug:+--debug} ${_arg_dry_run:+--dry-run} \
   --skip-file-checks \
   --job-predepend "twolevel_${__datetime}_" \
   ${_arg_leftovers[@]+"${_arg_leftovers[@]}"} \
