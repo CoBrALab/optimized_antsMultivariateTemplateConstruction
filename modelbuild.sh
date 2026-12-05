@@ -671,6 +671,14 @@ if [[ -n ${duplicates} ]]; then
   failure "The following filenames are duplicated in the input file, file names must be unique \n ${duplicates}"
 fi
 
+# Whether an input has a mask to use. Normally the mask file must exist when
+# the jobs are set up. With --skip-file-checks a non-empty path is enough. The
+# twolevel second level relies on this: its masks are made by first-level jobs
+# that may not have run yet, and --job-predepend makes its jobs wait for them.
+has_mask() {
+  [[ -s $1 || ( ${_arg_skip_file_checks} == "on" && -n $1 ) ]]
+}
+
 # Fill up array of masks
 if [[ -z ${_arg_masks} ]]; then
   _arg_masks=()
@@ -1035,8 +1043,8 @@ for reg_type in "${_arg_stages[@]}"; do
           true >${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan
           true >${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_maskresample_scan
 
-          # Check for existence of moving mask, if it exists, add option
-          if [[ -s ${_arg_masks[${j}]} ]]; then
+          # If this input has a moving mask, add option
+          if has_mask "${_arg_masks[${j}]}"; then
             _mask="--moving-mask ${_arg_masks[${j}]}"
           else
             _mask=""
@@ -1137,7 +1145,7 @@ for reg_type in "${_arg_stages[@]}"; do
             fi
           fi
           # If input masks were provided, resample them using the registration
-          if [[ ! -s ${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz && -s ${_arg_masks[${j}]} ]]; then
+          if [[ ! -s ${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz ]] && has_mask "${_arg_masks[${j}]}"; then
             if [[ ${reg_type} =~ ^(rigid|similarity|affine)$ ]]; then
               echo antsApplyTransforms -d 3 ${_arg_float} \
                 -i ${_arg_masks[${j}]} \
@@ -1172,13 +1180,20 @@ for reg_type in "${_arg_stages[@]}"; do
         # If masks were supplied, merge them and hard threshold at >25% confidence
         if [[ " ${_arg_masks[@]} " =~ ".nii" ]]; then
           if [[ ! -s ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz ]]; then
+            resampled_masks=$(for j in "${!_arg_inputs[@]}"; do
+              if has_mask "${_arg_masks[${j}]}"; then
+                echo -n "${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz "
+              fi
+            done)
+            # Safety check. The ".nii" match above implies at least one mask
+            # path, which has_mask accepts, so this cannot fail today. It stops
+            # an AverageImages command with no inputs from being written if
+            # the two decisions drift apart again.
+            if [[ -z ${resampled_masks} ]]; then
+              failure "No input mask can be used for the ${reg_type} iteration ${i} mask average"
+            fi
             echo AverageImages 3 ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz 0 \
-              $(for j in "${!_arg_inputs[@]}"; do
-                if [[ -s ${_arg_masks[${j}]} ]]; then
-                  echo -n "${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz "
-                fi
-                ((++j))
-              done) >${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_maskaverage
+              ${resampled_masks} >${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_maskaverage
 
             echo ThresholdImage 3 ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz \
               ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz ${_arg_mask_merge_threshold} Inf 1 0 \
