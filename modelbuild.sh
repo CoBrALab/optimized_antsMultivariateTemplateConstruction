@@ -12,7 +12,7 @@
 # ARG_OPTIONAL_BOOLEAN([starting-average-norm],[],[Normalize images by their mean before averaging during starting average],[on])
 
 # ARG_OPTIONAL_SINGLE([iterations],[],[Number of iterations of model building per stage],[4])
-# ARG_OPTIONAL_SINGLE([convergence],[],[Convergence limit during registration calls],[1e-9])
+# ARG_OPTIONAL_SINGLE([convergence],[],[Convergence limit during registration calls, provide to override antsRegistration_affine_SyN.sh default],[])
 
 # ARG_OPTIONAL_SINGLE([linear-shrink-factors],[],[Shrink factors for linear stages, provide to override automatic generation, must be provided with sigmas and convergence],[])
 # ARG_OPTIONAL_SINGLE([linear-smoothing-sigmas],[],[Smoothing sigmas for linear stages, provide to override automatic generation, must be provided with shrinks and convergence],[])
@@ -21,10 +21,10 @@
 # ARG_OPTIONAL_SINGLE([syn-shrink-factors],[],[Shrink factors for Non-linear (SyN) stages, provide to override automatic generation, must be provided with sigmas and convergence],[])
 # ARG_OPTIONAL_SINGLE([syn-smoothing-sigmas],[],[Smoothing sigmas for Non-linear (SyN) stages, provide to override automatic generation, must be provided with shrinks and convergence],[])
 # ARG_OPTIONAL_SINGLE([syn-convergence],[],[Convergence levels for Non-linear (SyN) stages, provide to override automatic generation, must be provided with shrinks and sigmas],[])
-# ARG_OPTIONAL_SINGLE([syn-control],[],[Non-linear (SyN) gradient and regularization parameters, not checked for correctness],[0.2,3,0])
-# ARG_OPTIONAL_SINGLE([syn-metric],[],[Non-linear (SyN) metric and radius or bins, choose Mattes[32] for faster registrations],[CC[2]])
+# ARG_OPTIONAL_SINGLE([syn-control],[],[Non-linear (SyN) gradient and regularization parameters, not checked for correctness, provide to override antsRegistration_affine_SyN.sh default],[])
+# ARG_OPTIONAL_SINGLE([syn-metric],[],[Non-linear (SyN) metric and radius or bins, choose Mattes[32] for faster registrations, provide to override antsRegistration_affine_SyN.sh default],[])
 
-# ARG_OPTIONAL_BOOLEAN([float],[],[Use float instead of double for calculations (reduce memory requirements)],[])
+# ARG_OPTIONAL_BOOLEAN([float],[],[Use float instead of double for calculations (reduce memory requirements)],[on])
 # ARG_OPTIONAL_BOOLEAN([fast],[],[Run SyN registration with Mattes instead of CC],[])
 
 # ARG_OPTIONAL_SINGLE([average-type],[],[Type of averaging to apply during modelbuild],[mean])
@@ -137,16 +137,16 @@ _arg_starting_average_type="median"
 _arg_starting_average_prog="ANTs"
 _arg_starting_average_norm="on"
 _arg_iterations="4"
-_arg_convergence="1e-9"
+_arg_convergence=
 _arg_linear_shrink_factors=
 _arg_linear_smoothing_sigmas=
 _arg_linear_convergence=
 _arg_syn_shrink_factors=
 _arg_syn_smoothing_sigmas=
 _arg_syn_convergence=
-_arg_syn_control="0.2,3,0"
-_arg_syn_metric="CC[2]"
-_arg_float="off"
+_arg_syn_control=
+_arg_syn_metric=
+_arg_float="on"
 _arg_fast="off"
 _arg_average_type="mean"
 _arg_average_prog="ANTs"
@@ -193,16 +193,16 @@ print_help()
 		        python with SimpleITK needed for trimmed_mean, efficient_trimean, and huber (default: 'ANTs')"
   printf '\t%s\n' "--starting-average-norm, --no-starting-average-norm: Normalize images by their mean before averaging during starting average (on by default)"
   printf '\t%s\n' "--iterations: Number of iterations of model building per stage (default: '4')"
-  printf '\t%s\n' "--convergence: Convergence limit during registration calls (default: '1e-9')"
+  printf '\t%s\n' "--convergence: Convergence limit during registration calls, provide to override antsRegistration_affine_SyN.sh default (no default)"
   printf '\t%s\n' "--linear-shrink-factors: Shrink factors for linear stages, provide to override automatic generation, must be provided with sigmas and convergence (no default)"
   printf '\t%s\n' "--linear-smoothing-sigmas: Smoothing sigmas for linear stages, provide to override automatic generation, must be provided with shrinks and convergence (no default)"
   printf '\t%s\n' "--linear-convergence: Convergence levels for linear stages, provide to override automatic generation, must be provided with shrinks and sigmas (no default)"
   printf '\t%s\n' "--syn-shrink-factors: Shrink factors for Non-linear (SyN) stages, provide to override automatic generation, must be provided with sigmas and convergence (no default)"
   printf '\t%s\n' "--syn-smoothing-sigmas: Smoothing sigmas for Non-linear (SyN) stages, provide to override automatic generation, must be provided with shrinks and convergence (no default)"
   printf '\t%s\n' "--syn-convergence: Convergence levels for Non-linear (SyN) stages, provide to override automatic generation, must be provided with shrinks and sigmas (no default)"
-  printf '\t%s\n' "--syn-control: Non-linear (SyN) gradient and regularization parameters, not checked for correctness (default: '0.2,3,0')"
-  printf '\t%s\n' "--syn-metric: Non-linear (SyN) metric and radius or bins, choose Mattes[32] for faster registrations (default: 'CC[2]')"
-  printf '\t%s\n' "--float, --no-float: Use float instead of double for calculations (reduce memory requirements) (off by default)"
+  printf '\t%s\n' "--syn-control: Non-linear (SyN) gradient and regularization parameters, not checked for correctness, provide to override antsRegistration_affine_SyN.sh default (no default)"
+  printf '\t%s\n' "--syn-metric: Non-linear (SyN) metric and radius or bins, choose Mattes[32] for faster registrations, provide to override antsRegistration_affine_SyN.sh default (no default)"
+  printf '\t%s\n' "--float, --no-float: Use float instead of double for calculations (reduce memory requirements) (on by default)"
   printf '\t%s\n' "--fast, --no-fast: Run SyN registration with Mattes instead of CC (off by default)"
   printf '\t%s\n' "--average-type: Type of averaging to apply during modelbuild. Can be one of: 'mean', 'median', 'trimmed_mean', 'efficient_trimean' and 'huber' (default: 'mean')"
   printf '\t%s\n' "--average-prog: Software to use for averaging images and transforms
@@ -718,25 +718,56 @@ else
   _arg_mask_extract="--no-mask-extract"
 fi
 
-# Enable float mode for ants commands
+# Enable float mode for ANTs commands and antsRegistration_affine_SyN.sh
+# antsRegistration_affine_SyN.sh uses float by default, so pass --no-float explicitly
 if [[ ${_arg_float} == "on" ]]; then
-  _arg_float="--float"
+  apply_float_flag="--float"
+  reg_float_flag="--float"
 else
-  _arg_float=""
+  apply_float_flag=""
+  reg_float_flag="--no-float"
 fi
 
-# Handle registration overrides
-if [[ -n ${_arg_linear_convergence} && -n ${_arg_linear_shrink_factors} && -n ${_arg_linear_smoothing_sigmas} ]]; then
-  _arg_linear_convergence="--linear-convergence ${_arg_linear_convergence}"
-  _arg_linear_shrink_factors="--linear-shrink-factors ${_arg_linear_shrink_factors}"
-  _arg_linear_smoothing_sigmas="--linear-smoothing-sigmas ${_arg_linear_smoothing_sigmas}"
-fi
+# Build an antsRegistration_affine_SyN.sh command with shared registration options.
+# Usage: registration_cmd <mode: linear|nlin|nlin-only> [extra args...]
+registration_cmd() {
+  local mode="$1"
+  shift
+  local cmd=(antsRegistration_affine_SyN.sh "${reg_float_flag}" "${_arg_fast}")
 
-if [[ -n ${_arg_syn_convergence} && -n ${_arg_syn_shrink_factors} && -n ${_arg_syn_smoothing_sigmas} ]]; then
-  _arg_syn_convergence="--syn-convergence ${_arg_syn_convergence}"
-  _arg_syn_shrink_factors="--syn-shrink-factors ${_arg_syn_shrink_factors}"
-  _arg_syn_smoothing_sigmas="--syn-smoothing-sigmas ${_arg_syn_smoothing_sigmas}"
-fi
+  if [[ -n ${use_histogram:-} ]]; then
+    cmd+=("${use_histogram}")
+  fi
+  if [[ -n ${_arg_convergence} ]]; then
+    cmd+=(--convergence "${_arg_convergence}")
+  fi
+  if [[ ${mode} == "linear" || ${mode} == "nlin" ]]; then
+    if [[ -n ${_arg_linear_convergence} && -n ${_arg_linear_shrink_factors} && -n ${_arg_linear_smoothing_sigmas} ]]; then
+      cmd+=(
+        --linear-convergence "${_arg_linear_convergence}"
+        --linear-shrink-factors "${_arg_linear_shrink_factors}"
+        --linear-smoothing-sigmas "${_arg_linear_smoothing_sigmas}"
+      )
+    fi
+  fi
+  if [[ ${mode} == "nlin" || ${mode} == "nlin-only" ]]; then
+    if [[ -n ${_arg_syn_convergence} && -n ${_arg_syn_shrink_factors} && -n ${_arg_syn_smoothing_sigmas} ]]; then
+      cmd+=(
+        --syn-convergence "${_arg_syn_convergence}"
+        --syn-shrink-factors "${_arg_syn_shrink_factors}"
+        --syn-smoothing-sigmas "${_arg_syn_smoothing_sigmas}"
+      )
+    fi
+    if [[ -n ${_arg_syn_metric} ]]; then
+      cmd+=(--syn-metric "${_arg_syn_metric}")
+    fi
+    if [[ -n ${_arg_syn_control} ]]; then
+      cmd+=(--syn-control "${_arg_syn_control}")
+    fi
+  fi
+
+  echo "${cmd[@]}" "$@"
+}
 
 # Enable block for qbatch job submission
 if [[ ${_arg_block} == "on" ]]; then
@@ -1044,110 +1075,72 @@ for reg_type in "${_arg_stages[@]}"; do
           true >${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_maskresample_scan
 
           # If this input has a moving mask, add option
+          mask_args=()
           if has_mask "${_arg_masks[${j}]}"; then
-            _mask="--moving-mask ${_arg_masks[${j}]}"
-          else
-            _mask=""
+            mask_args+=(--moving-mask "${_arg_masks[${j}]}")
           fi
 
           # If target mask is defined, add to the registration command
           if [[ -n ${target_mask} ]]; then
-            _mask+=" --fixed-mask ${target_mask}"
+            mask_args+=(--fixed-mask "${target_mask}")
           fi
 
-          # If three was a previous round of modelbuilding, bootstrap registration with its affine (if enabled), also do so for nlin-only stages
-          if [[ $(basename ${target}) == "template_sharpen_shapeupdate.nii.gz" && $(dirname $(dirname $(dirname $(dirname ${target})))) == "${_arg_output_dir}" && ${_arg_reuse_affines} == "on" ]]; then
-            bootstrap="--initial-transform $(dirname $(dirname ${target}))/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_0GenericAffine.mat"
-          else
-            bootstrap=""
+          # If there was a previous round of modelbuilding, bootstrap registration with its affine (if enabled), also do so for nlin-only stages
+          input_base=$(basename "${_arg_inputs[${j}]}" | extension_strip)
+          bootstrap_args=()
+          if [[ $(basename "${target}") == "template_sharpen_shapeupdate.nii.gz" && $(dirname "$(dirname "$(dirname "$(dirname "${target}")")")") == "${_arg_output_dir}" && ${_arg_reuse_affines} == "on" ]]; then
+            bootstrap_args+=(--initial-transform "$(dirname "$(dirname "${target}")")/transforms/${input_base}_0GenericAffine.mat")
           fi
-          if [[ ! -s ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz ]]; then
+          resample_out="${_arg_output_dir}/${reg_type}/${i}/resample/${input_base}.nii.gz"
+          transform_prefix="${_arg_output_dir}/${reg_type}/${i}/transforms/${input_base}_"
+          if [[ ! -s ${resample_out} ]]; then
             if [[ ${reg_type} =~ ^(rigid|similarity|affine)$ ]]; then
               # Linear stages of registration
               walltime_reg=${_arg_walltime_linear}
               chunksize_reg=${_arg_chunksize_linear}
-              echo antsRegistration_affine_SyN.sh --clobber \
-                ${_arg_float} ${_arg_fast} \
-                ${use_histogram} \
-                ${_arg_linear_convergence} \
-                ${_arg_linear_shrink_factors} \
-                ${_arg_linear_smoothing_sigmas} \
-                --skip-nonlinear --linear-type ${reg_type} \
-                ${_arg_mask_extract} ${_mask} \
-                ${bootstrap} \
-                --convergence ${_arg_convergence} \
-                -o ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
-                ${_arg_inputs[${j}]} ${target} \
-                ${_arg_output_dir}/${reg_type}/${i}/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_ \
-                >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan
+              registration_cmd linear --clobber \
+                --skip-nonlinear --linear-type "${reg_type}" \
+                "${_arg_mask_extract}" ${mask_args[@]+"${mask_args[@]}"} \
+                ${bootstrap_args[@]+"${bootstrap_args[@]}"} \
+                -o "${resample_out}" \
+                "${_arg_inputs[${j}]}" "${target}" "${transform_prefix}" \
+                >>"${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan"
             elif [[ ${reg_type} == "nlin" ]]; then
               # Full registration affine + nlin
               walltime_reg=${_arg_walltime_nonlinear}
               chunksize_reg=${_arg_chunksize_nonlinear}
-              echo antsRegistration_affine_SyN.sh --clobber \
-                ${_arg_float} ${_arg_fast} \
-                ${use_histogram} \
-                ${_arg_linear_convergence} \
-                ${_arg_linear_shrink_factors} \
-                ${_arg_linear_smoothing_sigmas} \
-                ${_arg_syn_convergence} \
-                ${_arg_syn_shrink_factors} \
-                ${_arg_syn_smoothing_sigmas} \
-                --syn-metric ${_arg_syn_metric} \
-                --syn-control ${_arg_syn_control} \
-                -o ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]}  | extension_strip).nii.gz \
-                ${_arg_mask_extract} ${_mask} \
-                ${bootstrap} \
-                --convergence ${_arg_convergence} \
-                ${_arg_inputs[${j}]} ${target} \
-                ${_arg_output_dir}/${reg_type}/${i}/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_ \
-                >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan
+              registration_cmd nlin --clobber \
+                -o "${resample_out}" \
+                "${_arg_mask_extract}" ${mask_args[@]+"${mask_args[@]}"} \
+                ${bootstrap_args[@]+"${bootstrap_args[@]}"} \
+                "${_arg_inputs[${j}]}" "${target}" "${transform_prefix}" \
+                >>"${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan"
             elif [[ ${reg_type} == "nlin-only" ]]; then
               # nlin-only registration, affines always bootstrapped from previous iteration (if there is a previous)
               walltime_reg=${_arg_walltime_nonlinear}
-              echo antsRegistration_affine_SyN.sh --clobber \
-                ${_arg_float} ${_arg_fast} \
-                ${use_histogram} \
-                ${_arg_syn_convergence} \
-                ${_arg_syn_shrink_factors} \
-                ${_arg_syn_smoothing_sigmas} \
-                --syn-control ${_arg_syn_control} \
-                -o ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
-                ${_arg_mask_extract} ${_mask} \
-                ${bootstrap} \
+              registration_cmd nlin-only --clobber \
+                -o "${resample_out}" \
+                "${_arg_mask_extract}" ${mask_args[@]+"${mask_args[@]}"} \
+                ${bootstrap_args[@]+"${bootstrap_args[@]}"} \
                 --skip-linear \
-                --convergence ${_arg_convergence} \
-                ${_arg_inputs[${j}]} ${target} \
-                ${_arg_output_dir}/${reg_type}/${i}/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_ \
-                >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan
+                "${_arg_inputs[${j}]}" "${target}" "${transform_prefix}" \
+                >>"${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan"
             elif [[ ${reg_type} == *volgenmodel* ]]; then
               # nlin-only registration, affines always bootstrapped from previous iteration (if there is a previous)
-                echo antsRegistration_affine_SyN.sh --clobber \
-                  --volgenmodel-iteration ${k} \
-                  ${_arg_float} ${_arg_fast} \
-                  ${use_histogram} \
-                  ${_arg_linear_convergence} \
-                  ${_arg_linear_shrink_factors} \
-                  ${_arg_linear_smoothing_sigmas} \
-                  ${_arg_syn_convergence} \
-                  ${_arg_syn_shrink_factors} \
-                  ${_arg_syn_smoothing_sigmas} \
-                  --syn-metric ${_arg_syn_metric} \
-                  --syn-control ${_arg_syn_control} \
-                  -o ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
-                  ${_arg_mask_extract} ${_mask} \
-                  --skip-linear \
-                  --initial-transform $(dirname $(dirname ${target}))/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_0GenericAffine.mat \
-                  --convergence ${_arg_convergence} \
-                  ${_arg_inputs[${j}]} ${target} \
-                  ${_arg_output_dir}/${reg_type}/${i}/transforms/$(basename ${_arg_inputs[${j}]} | extension_strip)_ \
-                  >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan
+              registration_cmd nlin --clobber \
+                --volgenmodel-iteration "${k}" \
+                -o "${resample_out}" \
+                "${_arg_mask_extract}" ${mask_args[@]+"${mask_args[@]}"} \
+                --skip-linear \
+                --initial-transform "$(dirname "$(dirname "${target}")")/transforms/${input_base}_0GenericAffine.mat" \
+                "${_arg_inputs[${j}]}" "${target}" "${transform_prefix}" \
+                >>"${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_reg_scan"
             fi
           fi
           # If input masks were provided, resample them using the registration
           if [[ ! -s ${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz ]] && has_mask "${_arg_masks[${j}]}"; then
             if [[ ${reg_type} =~ ^(rigid|similarity|affine)$ ]]; then
-              echo antsApplyTransforms -d 3 ${_arg_float} \
+              echo antsApplyTransforms -d 3 ${apply_float_flag} \
                 -i ${_arg_masks[${j}]} \
                 -n GenericLabel \
                 -r ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
@@ -1155,7 +1148,7 @@ for reg_type in "${_arg_stages[@]}"; do
                 -o ${_arg_output_dir}/${reg_type}/${i}/resample/masks/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
                 >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_maskresample_scan
             else
-              echo antsApplyTransforms -d 3 ${_arg_float} \
+              echo antsApplyTransforms -d 3 ${apply_float_flag} \
                 -i ${_arg_masks[${j}]} \
                 -n GenericLabel \
                 -r ${_arg_output_dir}/${reg_type}/${i}/resample/$(basename ${_arg_inputs[${j}]} | extension_strip).nii.gz \
@@ -1319,7 +1312,7 @@ for reg_type in "${_arg_stages[@]}"; do
               >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_shapeupdate
 
             # Apply the inverse affine to the scaled warp
-            echo antsApplyTransforms -d 3 -e vector ${_arg_float} \
+            echo antsApplyTransforms -d 3 -e vector ${apply_float_flag} \
               -i ${_arg_output_dir}/${reg_type}/${i}/average/scaled_warp.nii.gz \
               -o ${_arg_output_dir}/${reg_type}/${i}/average/affine_scaled_warp.nii.gz \
               -t ${shapeupdate_affine} \
@@ -1327,7 +1320,7 @@ for reg_type in "${_arg_stages[@]}"; do
               >>${_arg_output_dir}/jobs/${__datetime}/${reg_type}_${i}_shapeupdate
 
             # Apply the scaled warp 4 times to the template, then apply the inverse affine
-            echo antsApplyTransforms -d 3 ${_arg_float} \
+            echo antsApplyTransforms -d 3 ${apply_float_flag} \
               -i ${_arg_output_dir}/${reg_type}/${i}/average/template_sharpen.nii.gz \
               -o ${_arg_output_dir}/${reg_type}/${i}/average/template_sharpen_shapeupdate.nii.gz \
               -n BSpline[5] \
@@ -1341,7 +1334,7 @@ for reg_type in "${_arg_stages[@]}"; do
 
             # Shape update the mask if it is used
             if [[ " ${_arg_masks[@]} " =~ .nii ]]; then
-              echo antsApplyTransforms -d 3 ${_arg_float} \
+              echo antsApplyTransforms -d 3 ${apply_float_flag} \
                 -i ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz \
                 -o ${_arg_output_dir}/${reg_type}/${i}/average/mask_shapeupdate.nii.gz \
                 -n GenericLabel \
@@ -1356,7 +1349,7 @@ for reg_type in "${_arg_stages[@]}"; do
 
           else
             # Shape update a rigid/similarity/affine template by simply applying the inverse average affine
-            echo antsApplyTransforms -d 3 ${_arg_float} \
+            echo antsApplyTransforms -d 3 ${apply_float_flag} \
               -i ${_arg_output_dir}/${reg_type}/${i}/average/template_sharpen.nii.gz \
               -o ${_arg_output_dir}/${reg_type}/${i}/average/template_sharpen_shapeupdate.nii.gz \
               -n BSpline[5] \
@@ -1366,7 +1359,7 @@ for reg_type in "${_arg_stages[@]}"; do
 
             # Shape update the mask if it is used
             if [[ " ${_arg_masks[@]} " =~ .nii ]]; then
-              echo antsApplyTransforms -d 3 ${_arg_float} \
+              echo antsApplyTransforms -d 3 ${apply_float_flag} \
                 -i ${_arg_output_dir}/${reg_type}/${i}/average/mask.nii.gz \
                 -o ${_arg_output_dir}/${reg_type}/${i}/average/mask_shapeupdate.nii.gz \
                 -n GenericLabel \
@@ -1423,35 +1416,21 @@ if [[ -s ${_arg_final_target} ]]; then
   if [[ ! -s ${_arg_output_dir}/final-target/to_target_1Warp.nii.gz ]]; then
     echo ConvertImage 3 ${_arg_final_target} ${_arg_output_dir}/final-target/final_target.nii.gz \
         > ${_arg_output_dir}/jobs/${__datetime}/final_target
+    final_mask_args=()
     if [[ -n ${_arg_final_target_mask} ]]; then
       echo ConvertImage 3 ${_arg_final_target_mask} ${_arg_output_dir}/final-target/final_target_mask.nii.gz \
           >> ${_arg_output_dir}/jobs/${__datetime}/final_target
-      _arg_final_target_mask="--fixed-mask ${_arg_output_dir}/final-target/final_target_mask.nii.gz"
-    else
-      _arg_final_target_mask=""
+      final_mask_args+=(--fixed-mask "${_arg_output_dir}/final-target/final_target_mask.nii.gz")
     fi
     if [[ -n ${target_mask} ]]; then
-      target_mask="--moving-mask ${target_mask}"
-    else
-      target_mask=""
+      final_mask_args+=(--moving-mask "${target_mask}")
     fi
-    echo antsRegistration_affine_SyN.sh \
-      ${_arg_float} ${_arg_fast} \
-      ${use_histogram} \
-      ${_arg_linear_convergence} \
-      ${_arg_linear_shrink_factors} \
-      ${_arg_linear_smoothing_sigmas} \
-      ${_arg_syn_convergence} \
-      ${_arg_syn_shrink_factors} \
-      ${_arg_syn_smoothing_sigmas} \
-      --syn-metric ${_arg_syn_metric} \
-      --syn-control ${_arg_syn_control} \
-      ${_arg_final_target_mask} \
-      ${target_mask} \
-      ${_arg_output_dir}/final/average/template_sharpen_shapeupdate.nii.gz \
-      ${_arg_output_dir}/final-target/final_target.nii.gz \
-      ${_arg_output_dir}/final-target/to_target_ \
-        >> ${_arg_output_dir}/jobs/${__datetime}/final_target
+    registration_cmd nlin \
+      ${final_mask_args[@]+"${final_mask_args[@]}"} \
+      "${_arg_output_dir}/final/average/template_sharpen_shapeupdate.nii.gz" \
+      "${_arg_output_dir}/final-target/final_target.nii.gz" \
+      "${_arg_output_dir}/final-target/to_target_" \
+        >> "${_arg_output_dir}/jobs/${__datetime}/final_target"
 
     debug "$(cat ${_arg_output_dir}/jobs/${__datetime}/final_target)"
 
