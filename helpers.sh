@@ -143,13 +143,18 @@ function preflight_check() {
   for program in AverageImages ImageSetStatistics ResampleImage qbatch ImageMath \
     ThresholdImage ExtractRegionFromImageByMask antsAI ConvertImage \
     antsApplyTransforms AverageAffineTransform AverageAffineTransformNoRigid \
-    antsRegistration_affine_SyN.sh parallel; do
+    parallel; do
 
     if ! command -v ${program} &>/dev/null; then
       failure "Required program ${program} not found!"
     fi
   done
+
+  if [[ ! -x ${__ants_registration_script} ]]; then
+    failure "Required submodule script ${__ants_registration_script} not found or not executable! Run 'git submodule update --init'."
+  fi
 }
 
 __dir="$(cd "$(dirname "${BASH_SOURCE[${__b3bp_tmp_source_idx:-0}]}")" && pwd)"
+__ants_registration_script="${__dir}/antsRegistration_affine_SyN/antsRegistration_affine_SyN.sh"
 export PATH=${__dir}/antsRegistration_affine_SyN:${PATH}

@@ -733,7 +733,7 @@ fi
 registration_cmd() {
   local mode="$1"
   shift
-  local cmd=(antsRegistration_affine_SyN.sh "${reg_float_flag}" "${_arg_fast}")
+  local cmd=("${__ants_registration_script}" "${reg_float_flag}" "${_arg_fast}")
 
   if [[ -n ${use_histogram:-} ]]; then
     cmd+=("${use_histogram}")
